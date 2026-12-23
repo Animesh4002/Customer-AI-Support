@@ -15,7 +15,9 @@ from app.models.conversation import Conversation
 from app.models.customer import Customer
 from app.models.message import Message
 from app.schemas.chat import ChatRequest, ChatResponse
+import logging
 
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/chat",
@@ -109,11 +111,16 @@ async def chat_with_ai(
         assistant_reply = str(result.final_output)
 
     except Exception as exc:
+        logger.exception(
+            "Spotie AI execution failed for customer_id=%s conversation_id=%s",
+            current_customer.id,
+            conversation_id,
+        )
+
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Spotie could not generate a response. Please try again."
         ) from exc
-
     # Save assistant response
     assistant_message = Message(
         conversation_id=conversation_id,
