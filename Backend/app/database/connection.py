@@ -23,6 +23,8 @@ DB_NAME = os.getenv("DB_NAME")
 if not all([DB_USER, DB_PASSWORD, DB_NAME]):
     raise RuntimeError("Database configuration is incomplete. Check Backend/.env")
 
+DB_SSLMODE = os.getenv("DB_SSLMODE", "prefer")
+
 # Construct database URL safely
 DATABASE_URL = URL.create(
     drivername="postgresql+psycopg",
@@ -31,6 +33,9 @@ DATABASE_URL = URL.create(
     host=DB_HOST,
     port=int(DB_PORT),
     database=DB_NAME,
+    query={
+        "sslmode": os.getenv("DB_SSLMODE", "prefer"),
+    },
 )
 
 # Create SQLAlchemy engine
