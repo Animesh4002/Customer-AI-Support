@@ -65,6 +65,30 @@ type AuthResponse = {
   email: string;
 };
 
+type TicketCategory =
+  | "orders"
+  | "products"
+  | "payments"
+  | "delivery"
+  | "technical"
+  | "other";
+
+type TicketPriority = "low" | "medium" | "high";
+
+type SupportTicket = {
+  id: number;
+  ticket_number: string;
+  customer_id: number;
+  conversation_id: number | null;
+  subject: string;
+  category: string;
+  description: string;
+  priority: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
 const welcomeMessage: ChatMessage = {
   id: "welcome",
   role: "assistant",
@@ -138,6 +162,27 @@ export default function Home() {
   const [productsError, setProductsError] = useState("");
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  // Account menu
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  // Customer support tickets
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportTab, setSupportTab] = useState<"new" | "history">("new");
+
+  const [myTickets, setMyTickets] = useState<SupportTicket[]>([]);
+  const [ticketsLoading, setTicketsLoading] = useState(false);
+  const [ticketSubmitting, setTicketSubmitting] = useState(false);
+
+  const [ticketSubject, setTicketSubject] = useState("");
+  const [ticketCategory, setTicketCategory] =
+    useState<TicketCategory>("other");
+  const [ticketPriority, setTicketPriority] =
+    useState<TicketPriority>("medium");
+  const [ticketDescription, setTicketDescription] = useState("");
+
+  const [ticketError, setTicketError] = useState("");
+  const [ticketNotice, setTicketNotice] = useState("");
 
   // Restore the customer session after a browser refresh
   useEffect(() => {
@@ -488,10 +533,112 @@ export default function Home() {
   // Log out
   function handleLogout() {
     if (isSending) return;
+
+    setAccountMenuOpen(false);
+    setSupportOpen(false);
     clearSession();
     setAuthMode("login");
     setAuthEmail("");
     setAuthPassword("");
+  }
+
+  // Load tickets belonging to the logged-in customer
+  async function loadMyTickets() {
+    if (!token) return;
+
+    setTicketsLoading(true);
+    setTicketError("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/tickets/`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.status === 401) {
+        clearSession();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(await getApiError(response));
+      }
+
+      const data: SupportTicket[] = await response.json();
+      setMyTickets(data);
+    } catch (error) {
+      setTicketError(
+        error instanceof Error
+          ? error.message
+          : "Could not load your support tickets."
+      );
+    } finally {
+      setTicketsLoading(false);
+    }
+  }
+
+  // Submit a new support ticket
+  async function handleTicketSubmit(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (!token || ticketSubmitting) return;
+
+    setTicketSubmitting(true);
+    setTicketError("");
+    setTicketNotice("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/tickets/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          subject: ticketSubject.trim(),
+          category: ticketCategory,
+          description: ticketDescription.trim(),
+          priority: ticketPriority,
+          conversation_id: conversationId,
+        }),
+      });
+
+      if (response.status === 401) {
+        clearSession();
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(await getApiError(response));
+      }
+
+      const createdTicket: SupportTicket = await response.json();
+
+      setMyTickets((current) => [
+        createdTicket,
+        ...current.filter((ticket) => ticket.id !== createdTicket.id),
+      ]);
+
+      setTicketSubject("");
+      setTicketCategory("other");
+      setTicketPriority("medium");
+      setTicketDescription("");
+      setTicketNotice(
+        `Ticket ${createdTicket.ticket_number} was submitted successfully.`
+      );
+      setSupportTab("history");
+    } catch (error) {
+      setTicketError(
+        error instanceof Error
+          ? error.message
+          : "Could not submit your support ticket."
+      );
+    } finally {
+      setTicketSubmitting(false);
+    }
   }
 
   function formatPrice(price: string | number) {
@@ -893,16 +1040,310 @@ export default function Home() {
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="hidden items-center gap-2 rounded-full border border-emerald-400/15 bg-emerald-400/[0.07] px-3 py-2 text-xs text-emerald-300 sm:flex">
+              {/* Open the customer support and ticket center */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSupportOpen(true);
+                  setSupportTab("new");
+                  setTicketError("");
+                  setTicketNotice("");
+                  setAccountMenuOpen(false);
+                  void loadMyTickets();
+                }}
+                className="flex items-center gap-2 rounded-full border border-emerald-400/15 bg-emerald-400/[0.07] px-3 py-2 text-xs text-emerald-300 transition hover:bg-emerald-400/15"
+              >
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                Spotie support
-              </div>
+                <span>Support &amp; Tickets</span>
+              </button>
 
-              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-slate-300">
-                {profile.full_name.charAt(0).toUpperCase()}
+              {/* Account menu */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((open) => !open)}
+                  aria-label="Open account menu"
+                  aria-expanded={accountMenuOpen}
+                  aria-haspopup="menu"
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-500/15 font-semibold text-indigo-300 transition hover:bg-indigo-500/25"
+                >
+                  {profile.full_name.charAt(0).toUpperCase()}
+                </button>
+
+                {accountMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-white/10 bg-[#131d2d] p-4 shadow-2xl"
+                  >
+                    <p className="text-sm font-semibold text-white">
+                      {profile.full_name}
+                    </p>
+                    <p className="mt-1 break-all text-xs text-slate-400">
+                      {profile.email}
+                    </p>
+                    <p className="mt-2 text-[11px] text-slate-500">
+                      Customer ID: {profile.customer_id}
+                    </p>
+
+                    <div className="my-3 border-t border-white/10" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleLogout}
+                      disabled={isSending}
+                      className="w-full rounded-lg bg-rose-500/10 px-3 py-2.5 text-left text-sm text-rose-300 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </header>
+
+          {/* Customer support and ticket dialog */}
+          {supportOpen && (
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
+              onMouseDown={(event) => {
+                if (event.target === event.currentTarget) {
+                  setSupportOpen(false);
+                }
+              }}
+            >
+              <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="support-title"
+                className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-white/10 bg-[#0d1421] p-5 shadow-2xl sm:p-7"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h2 id="support-title" className="text-xl font-semibold text-white">
+                      Spotie Support
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Create a support request or check your existing tickets.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSupportOpen(false)}
+                    aria-label="Close support window"
+                    className="rounded-lg px-3 py-1 text-xl text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="mt-6 flex gap-2 border-b border-white/10 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupportTab("new");
+                      setTicketError("");
+                    }}
+                    aria-pressed={supportTab === "new"}
+                    className={`rounded-lg px-4 py-2 text-sm transition ${
+                      supportTab === "new"
+                        ? "bg-indigo-500 text-white"
+                        : "text-slate-400 hover:bg-white/5"
+                    }`}
+                  >
+                    Create Ticket
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupportTab("history");
+                      setTicketError("");
+                      void loadMyTickets();
+                    }}
+                    aria-pressed={supportTab === "history"}
+                    className={`rounded-lg px-4 py-2 text-sm transition ${
+                      supportTab === "history"
+                        ? "bg-indigo-500 text-white"
+                        : "text-slate-400 hover:bg-white/5"
+                    }`}
+                  >
+                    My Tickets ({myTickets.length})
+                  </button>
+                </div>
+
+                {ticketNotice && (
+                  <div
+                    role="status"
+                    className="mt-4 rounded-lg border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-300"
+                  >
+                    {ticketNotice}
+                  </div>
+                )}
+
+                {ticketError && (
+                  <div
+                    role="alert"
+                    className="mt-4 rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-300"
+                  >
+                    {ticketError}
+                  </div>
+                )}
+
+                {supportTab === "new" && (
+                  <form onSubmit={handleTicketSubmit} className="mt-5 space-y-4">
+                    <div>
+                      <label htmlFor="ticket-subject" className="mb-2 block text-xs font-medium text-slate-300">
+                        Ticket subject
+                      </label>
+                      <input
+                        id="ticket-subject"
+                        type="text"
+                        required
+                        minLength={5}
+                        maxLength={200}
+                        value={ticketSubject}
+                        onChange={(event) => setTicketSubject(event.target.value)}
+                        placeholder="Example: Problem with my order"
+                        className="w-full rounded-xl border border-white/10 bg-[#090e18] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="ticket-category" className="mb-2 block text-xs font-medium text-slate-300">
+                          Category
+                        </label>
+                        <select
+                          id="ticket-category"
+                          value={ticketCategory}
+                          onChange={(event) => setTicketCategory(event.target.value as TicketCategory)}
+                          className="w-full rounded-xl border border-white/10 bg-[#090e18] px-3 py-3 text-sm text-white outline-none focus:border-indigo-400"
+                        >
+                          <option value="orders">Orders</option>
+                          <option value="products">Products</option>
+                          <option value="payments">Payments</option>
+                          <option value="delivery">Delivery</option>
+                          <option value="technical">Technical</option>
+                          <option value="other">Other</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ticket-priority" className="mb-2 block text-xs font-medium text-slate-300">
+                          Priority
+                        </label>
+                        <select
+                          id="ticket-priority"
+                          value={ticketPriority}
+                          onChange={(event) => setTicketPriority(event.target.value as TicketPriority)}
+                          className="w-full rounded-xl border border-white/10 bg-[#090e18] px-3 py-3 text-sm text-white outline-none focus:border-indigo-400"
+                        >
+                          <option value="low">Low</option>
+                          <option value="medium">Medium</option>
+                          <option value="high">High</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="ticket-description" className="mb-2 block text-xs font-medium text-slate-300">
+                        Describe your issue
+                      </label>
+                      <textarea
+                        id="ticket-description"
+                        required
+                        minLength={10}
+                        maxLength={5000}
+                        rows={5}
+                        value={ticketDescription}
+                        onChange={(event) => setTicketDescription(event.target.value)}
+                        placeholder="Explain your problem in detail..."
+                        className="w-full resize-y rounded-xl border border-white/10 bg-[#090e18] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-400"
+                      />
+                    </div>
+
+                    <p className="text-xs text-slate-500">
+                      {conversationId !== null
+                        ? `This ticket will be linked to conversation #${conversationId}.`
+                        : "This ticket will be submitted without linking a conversation."}
+                    </p>
+
+                    <button
+                      type="submit"
+                      disabled={ticketSubmitting}
+                      className="w-full rounded-xl bg-indigo-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {ticketSubmitting ? "Submitting..." : "Submit Support Ticket"}
+                    </button>
+                  </form>
+                )}
+
+                {supportTab === "history" && (
+                  <div className="mt-5 space-y-3">
+                    {ticketsLoading && (
+                      <p className="py-6 text-center text-sm text-slate-400">
+                        Loading your tickets...
+                      </p>
+                    )}
+
+                    {!ticketsLoading && !ticketError && myTickets.length === 0 && (
+                      <div className="rounded-xl border border-white/10 bg-white/[0.02] p-6 text-center">
+                        <p className="text-sm text-slate-300">
+                          You haven&apos;t created any support tickets yet.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSupportTab("new")}
+                          className="mt-4 rounded-lg bg-indigo-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400"
+                        >
+                          Create your first ticket
+                        </button>
+                      </div>
+                    )}
+
+                    {!ticketsLoading && myTickets.map((ticket) => (
+                      <article
+                        key={ticket.id}
+                        className="rounded-xl border border-white/10 bg-white/[0.025] p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-sm font-semibold text-white">
+                              {ticket.subject}
+                            </h3>
+                            <p className="mt-1 text-xs text-slate-500">
+                              {ticket.ticket_number}
+                            </p>
+                          </div>
+                          <span className="rounded-full bg-indigo-500/15 px-3 py-1 text-xs capitalize text-indigo-300">
+                            {ticket.status.replace(/_/g, " ")}
+                          </span>
+                        </div>
+
+                        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+                          {ticket.description}
+                        </p>
+
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-3 text-xs capitalize text-slate-500">
+                          <span>{ticket.category} · {ticket.priority} priority</span>
+                          <span>{new Date(ticket.created_at).toLocaleDateString()}</span>
+                        </div>
+                      </article>
+                    ))}
+
+                    {!ticketsLoading && (
+                      <button
+                        type="button"
+                        onClick={() => void loadMyTickets()}
+                        className="w-full rounded-lg border border-white/10 px-4 py-2 text-xs text-slate-300 transition hover:bg-white/5"
+                      >
+                        Refresh tickets
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
 
           <div className="flex min-h-0 flex-1">
 
