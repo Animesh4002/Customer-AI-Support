@@ -121,6 +121,7 @@ async def chat_with_ai(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Spotie could not generate a response. Please try again."
         ) from exc
+    
     # Save assistant response
     assistant_message = Message(
         conversation_id=conversation_id,

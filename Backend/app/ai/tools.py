@@ -117,7 +117,12 @@ def lookup_order(
             f"Status: {order.status}",
             f"Order date: {order.created_at}",
             f"Total amount: {order.total_amount}",
-            "Purchased products:"
+            "Purchased products:",
+            (
+                "Delivery tracking limitation: Courier name, tracking number, "
+                "tracking URL, estimated delivery date and live shipment location "
+                "are not stored in the current database."
+            ),
         ]
 
         for item in order.items:
